@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1f2a" />
+  <title>线廓 — 图片转描边图形</title>
+  <style>
+:root {
+  --ink: #0b1f2a;
+  --ink-soft: #163447;
+  --mist: #e8f1f4;
+  --paper: #f4fafb;
+  --line: #c5d6de;
+  --muted: #5a7480;
+  --accent: #0d9f8c;
+  --accent-deep: #087a6b;
+  --accent-soft: rgba(13, 159, 140, 0.12);
+  --warn: #c45c3e;
+  --shadow: 0 18px 50px rgba(11, 31, 42, 0.12);
+  --radius: 18px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(13, 159, 140, 0.18), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(22, 52, 71, 0.16), transparent 50%),
+    linear-gradient(165deg, #dce9ee 0%, var(--paper) 42%, #eef6f7 100%);
+  line-height: 1.5;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.35;
+  background-image:
+    linear-gradient(rgba(11, 31, 42, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11, 31, 42, 0.03) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
+}
+
+.app {
+  position: relative;
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: calc(28px + var(--safe-top)) 0 calc(48px + var(--safe-bottom));
+}
+
+.hero {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 28px;
+  animation: rise 0.7s ease both;
+}
+
+.brand {
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "PingFang SC", serif;
+  font-size: clamp(2.4rem, 6vw, 3.6rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+  color: var(--ink);
+}
+
+.tagline {
+  max-width: 34em;
+  color: var(--muted);
+  font-size: 1.02rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+}
+
+.panel {
+  background: rgba(244, 250, 251, 0.82);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(197, 214, 222, 0.9);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  animation: rise 0.75s ease both;
+  animation-delay: 0.08s;
+}
+
+.panel h2 {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.dropzone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 160px;
+  padding: 22px;
+  border: 1.5px dashed #9bb4c0;
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(13, 159, 140, 0.06), transparent 70%),
+    rgba(255, 255, 255, 0.55);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.25s ease, transform 0.25s ease, background 0.25s ease;
+}
+
+.dropzone:hover,
+.dropzone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.dropzone strong {
+  font-family: "Songti SC", "STSong", "PingFang SC", serif;
+  font-size: 1.15rem;
+}
+
+.dropzone span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.dropzone input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.controls {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+}
+
+.field label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.field label em {
+  font-style: normal;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b7ccd6, #7ea8b6);
+  outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(11, 31, 42, 0.25);
+  cursor: pointer;
+}
+
+.color-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.color-field {
+  display: grid;
+  gap: 8px;
+}
+
+.color-field input[type="color"] {
+  width: 100%;
+  height: 44px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.toggles {
+  display: grid;
+  gap: 10px;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.btn {
+  appearance: none;
+  border: none;
+  border-radius: 12px;
+  min-height: 46px;
+  padding: 0 14px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+}
+
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn-primary:hover:not(:disabled) { background: var(--accent-deep); }
+
+.btn-secondary {
+  background: var(--ink);
+  color: #fff;
+}
+
+.btn-ghost {
+  grid-column: 1 / -1;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.preview-panel {
+  min-height: 520px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  animation-delay: 0.14s;
+}
+
+.preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.status {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background:
+    linear-gradient(45deg, #d7e4ea 25%, transparent 25%),
+    linear-gradient(-45deg, #d7e4ea 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d7e4ea 75%),
+    linear-gradient(-45deg, transparent 75%, #d7e4ea 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  background-color: #f7fbfc;
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+}
+
+.stage-empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 40px 24px;
+  max-width: 22em;
+}
+
+#previewSvg {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  display: block;
+}
+
+.hint {
+  margin-top: 12px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="hero">
+      <div class="brand">线廓</div>
+      <p class="tagline">导入任意图片，提取为空心闭合描边图形，填充一种颜色，再导出为 JPG 或 SVG。</p>
+    </header>
+
+    <div class="layout">
+      <aside class="panel">
+        <h2>导入与参数</h2>
+        <label class="dropzone" id="dropzone">
+          <strong>拖入或选择图片</strong>
+          <span>支持 PNG / JPG / WEBP</span>
+          <input type="file" id="fileInput" accept="image/*" />
+        </label>
+
+        <div class="controls">
+          <div class="field">
+            <label>阈值 <em id="thresholdVal">128</em></label>
+            <input type="range" id="threshold" min="0" max="255" value="128" />
+          </div>
+          <div class="field">
+            <label>简化程度 <em id="simplifyVal">2.0</em></label>
+            <input type="range" id="simplify" min="0.5" max="8" step="0.1" value="2" />
+          </div>
+          <div class="field">
+            <label>描边宽度 <em id="strokeWidthVal">4</em></label>
+            <input type="range" id="strokeWidth" min="0" max="24" value="4" />
+          </div>
+
+          <div class="color-row">
+            <div class="color-field">
+              <label>填充颜色</label>
+              <input type="color" id="fillColor" value="#0d9f8c" />
+            </div>
+            <div class="color-field">
+              <label>描边颜色</label>
+              <input type="color" id="strokeColor" value="#0b1f2a" />
+            </div>
+          </div>
+
+          <div class="toggles">
+            <label class="toggle">
+              <input type="checkbox" id="invert" />
+              反转主体（浅色主体时勾选）
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="fillEnabled" checked />
+              启用填充
+            </label>
+          </div>
+
+          <div class="actions">
+            <button class="btn btn-primary" id="exportSvg" disabled>导出 SVG</button>
+            <button class="btn btn-secondary" id="exportJpg" disabled>导出 JPG</button>
+            <button class="btn btn-ghost" id="resetBtn" disabled>清除图片</button>
+          </div>
+        </div>
+        <p class="hint">提示：透明底或对比清晰的剪影效果最好。可调阈值与简化程度来得到更干净的闭合轮廓。</p>
+      </aside>
+
+      <section class="panel preview-panel">
+        <div class="preview-head">
+          <h2>预览</h2>
+          <div class="status" id="status">等待导入图片</div>
+        </div>
+        <div class="stage" id="stage">
+          <div class="stage-empty" id="emptyState">上传图片后，这里会显示闭合描边图形</div>
+          <svg id="previewSvg" viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg" style="display:none"></svg>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+(() => {
+  const els = {
+    dropzone: document.getElementById("dropzone"),
+    fileInput: document.getElementById("fileInput"),
+    threshold: document.getElementById("threshold"),
+    simplify: document.getElementById("simplify"),
+    strokeWidth: document.getElementById("strokeWidth"),
+    fillColor: document.getElementById("fillColor"),
+    strokeColor: document.getElementById("strokeColor"),
+    invert: document.getElementById("invert"),
+    fillEnabled: document.getElementById("fillEnabled"),
+    exportSvg: document.getElementById("exportSvg"),
+    exportJpg: document.getElementById("exportJpg"),
+    resetBtn: document.getElementById("resetBtn"),
+    status: document.getElementById("status"),
+    emptyState: document.getElementById("emptyState"),
+    previewSvg: document.getElementById("previewSvg"),
+    thresholdVal: document.getElementById("thresholdVal"),
+    simplifyVal: document.getElementById("simplifyVal"),
+    strokeWidthVal: document.getElementById("strokeWidthVal"),
+  };
+
+  const state = {
+    image: null,
+    width: 0,
+    height: 0,
+    paths: [],
+    busy: false,
+  };
+
+  let renderTimer = null;
+
+  function setStatus(text) {
+    els.status.textContent = text;
+  }
+
+  function updateLabels() {
+    els.thresholdVal.textContent = els.threshold.value;
+    els.simplifyVal.textContent = Number(els.simplify.value).toFixed(1);
+    els.strokeWidthVal.textContent = els.strokeWidth.value;
+  }
+
+  function enableExport(on) {
+    els.exportSvg.disabled = !on;
+    els.exportJpg.disabled = !on;
+    els.resetBtn.disabled = !on;
+  }
+
+  function loadImageFile(file) {
+    if (!file || !file.type.startsWith("image/")) {
+      setStatus("请选择有效的图片文件");
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxSide = 900;
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      state.width = Math.max(1, Math.round(img.width * scale));
+      state.height = Math.max(1, Math.round(img.height * scale));
+      state.image = img;
+      enableExport(false);
+      setStatus(`已加载 ${img.width}×${img.height}，正在生成轮廓…`);
+      scheduleProcess(true);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setStatus("图片加载失败");
+    };
+    img.src = url;
+  }
+
+  function scheduleProcess(immediate = false) {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(() => processImage(), immediate ? 0 : 80);
+  }
+
+  function processImage() {
+    if (!state.image || state.busy) return;
+    state.busy = true;
+    updateLabels();
+
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = state.width;
+      canvas.height = state.height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.clearRect(0, 0, state.width, state.height);
+      ctx.drawImage(state.image, 0, 0, state.width, state.height);
+
+      const imageData = ctx.getImageData(0, 0, state.width, state.height);
+      let mask = buildMask(imageData, Number(els.threshold.value), els.invert.checked);
+      mask = cleanupMask(mask, state.width, state.height);
+      const contours = traceContours(mask, state.width, state.height);
+      const epsilon = Number(els.simplify.value);
+      const simplified = contours
+        .map((c) => simplifyRing(c, epsilon))
+        .filter((c) => c.length >= 3);
+
+      // Keep largest contours first; drop tiny noise
+      simplified.sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a)));
+      const minArea = Math.max(24, (state.width * state.height) * 0.00015);
+      state.paths = simplified.filter((c) => Math.abs(ringArea(c)) >= minArea);
+
+      renderPreview();
+      enableExport(state.paths.length > 0);
+      setStatus(state.paths.length
+        ? `已生成 ${state.paths.length} 条闭合轮廓`
+        : "未检测到轮廓，请调整阈值或勾选反转");
+    } catch (err) {
+      console.error(err);
+      setStatus("处理失败，请换一张图试试");
+      enableExport(false);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  function buildMask(imageData, threshold, invert) {
+    const { data, width, height } = imageData;
+    const mask = new Uint8Array(width * height);
+    let opaqueCount = 0;
+
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      if (data[i + 3] > 16) opaqueCount++;
+    }
+
+    const hasTransparency = opaqueCount < width * height * 0.98;
+
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      const a = data[i + 3];
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+
+      let on;
+      if (hasTransparency) {
+        // Transparent PNGs: use alpha silhouette
+        on = a >= 32;
+      } else {
+        // Opaque photos / drawings: luminance threshold
+        on = lum < threshold;
+      }
+
+      if (invert) on = !on;
+      mask[p] = on ? 1 : 0;
+    }
+    return mask;
+  }
+
+  function cleanupMask(mask, width, height) {
+    // 3x3 majority filter to remove speckles while keeping closed shapes
+    const out = new Uint8Array(mask.length);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+            sum += mask[ny * width + nx];
+          }
+        }
+        out[y * width + x] = sum >= 5 ? 1 : 0;
+      }
+    }
+    return out;
+  }
+
+  function traceContours(mask, width, height) {
+    const visited = new Uint8Array(width * height);
+    const contours = [];
+
+    function idx(x, y) { return y * width + x; }
+    function inside(x, y) {
+      return x >= 0 && y >= 0 && x < width && y < height && mask[idx(x, y)] === 1;
+    }
+
+    // Moore neighborhood clockwise, starting from E
+    const dx = [1, 1, 0, -1, -1, -1, 0, 1];
+    const dy = [0, 1, 1, 1, 0, -1, -1, -1];
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!inside(x, y) || visited[idx(x, y)]) continue;
+        // Start only at outer / hole boundary: left neighbor empty
+        if (inside(x - 1, y)) continue;
+
+        const startX = x;
+        const startY = y;
+        let cx = x;
+        let cy = y;
+        let dir = 0; // came from left, look from west
+        const ring = [];
+        let guard = width * height * 4;
+        let closed = false;
+
+        do {
+          ring.push([cx, cy]);
+          visited[idx(cx, cy)] = 1;
+
+          // Find next boundary pixel
+          let found = false;
+          const startDir = (dir + 6) % 8; // turn left relative to previous move
+          for (let i = 0; i < 8; i++) {
+            const nd = (startDir + i) % 8;
+            const nx = cx + dx[nd];
+            const ny = cy + dy[nd];
+            if (inside(nx, ny)) {
+              cx = nx;
+              cy = ny;
+              dir = nd;
+              found = true;
+              break;
+            }
+          }
+          if (!found) break;
+          if (cx === startX && cy === startY) {
+            closed = true;
+            break;
+          }
+        } while (--guard > 0);
+
+        if (closed && ring.length >= 8) {
+          contours.push(ring);
+        }
+      }
+    }
+    return contours;
+  }
+
+  function ringArea(ring) {
+    let a = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const [x1, y1] = ring[i];
+      const [x2, y2] = ring[(i + 1) % ring.length];
+      a += x1 * y2 - x2 * y1;
+    }
+    return a / 2;
+  }
+
+  function pointDist(a, b) {
+    const dx = a[0] - b[0];
+    const dy = a[1] - b[1];
+    return Math.hypot(dx, dy);
+  }
+
+  function perpendicularDistance(p, a, b) {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    if (dx === 0 && dy === 0) return pointDist(p, a);
+    const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
+    const proj = [a[0] + t * dx, a[1] + t * dy];
+    return pointDist(p, proj);
+  }
+
+  function douglasPeucker(points, epsilon) {
+    if (points.length < 3) return points.slice();
+    let maxDist = 0;
+    let index = 0;
+    const end = points.length - 1;
+    for (let i = 1; i < end; i++) {
+      const d = perpendicularDistance(points[i], points[0], points[end]);
+      if (d > maxDist) {
+        maxDist = d;
+        index = i;
+      }
+    }
+    if (maxDist > epsilon) {
+      const left = douglasPeucker(points.slice(0, index + 1), epsilon);
+      const right = douglasPeucker(points.slice(index), epsilon);
+      return left.slice(0, -1).concat(right);
+    }
+    return [points[0], points[end]];
+  }
+
+  function simplifyRing(ring, epsilon) {
+    if (ring.length < 4) return ring.slice();
+    // Open temporarily for DP, then close
+    const open = ring.slice();
+    const simplified = douglasPeucker(open, epsilon);
+    if (simplified.length < 3) return ring.slice(0, 3);
+    return simplified;
+  }
+
+  function pathD(ring) {
+    return ring.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(" ") + " Z";
+  }
+
+  function combinedPathD(paths) {
+    // evenodd: outer + holes create hollow closed shapes
+    return paths.map(pathD).join(" ");
+  }
+
+  function renderPreview() {
+    const svg = els.previewSvg;
+    const w = state.width;
+    const h = state.height;
+    const fill = els.fillEnabled.checked ? els.fillColor.value : "none";
+    const stroke = els.strokeColor.value;
+    const sw = Number(els.strokeWidth.value);
+
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.style.display = "block";
+    els.emptyState.style.display = "none";
+
+    const d = combinedPathD(state.paths);
+    svg.innerHTML = d
+      ? `<path d="${d}" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`
+      : "";
+  }
+
+  function buildSvgString() {
+    const w = state.width;
+    const h = state.height;
+    const fill = els.fillEnabled.checked ? els.fillColor.value : "none";
+    const stroke = els.strokeColor.value;
+    const sw = Number(els.strokeWidth.value);
+    const d = combinedPathD(state.paths);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n` +
+      `  <path d="${d}" fill="${fill}" fill-rule="evenodd" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>\n` +
+      `</svg>\n`;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportSvg() {
+    if (!state.paths.length) return;
+    const blob = new Blob([buildSvgString()], { type: "image/svg+xml;charset=utf-8" });
+    downloadBlob(blob, "outline.svg");
+    setStatus("已导出 SVG");
+  }
+
+  function exportJpg() {
+    if (!state.paths.length) return;
+    const w = state.width;
+    const h = state.height;
+    const pad = Math.ceil(Number(els.strokeWidth.value));
+    const canvas = document.createElement("canvas");
+    canvas.width = w + pad * 2;
+    canvas.height = h + pad * 2;
+    const ctx = canvas.getContext("2d");
+
+    // JPG needs opaque background
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(pad, pad);
+
+    const path = new Path2D(combinedPathD(state.paths));
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.lineWidth = Number(els.strokeWidth.value);
+
+    if (els.fillEnabled.checked) {
+      ctx.fillStyle = els.fillColor.value;
+      ctx.fill(path, "evenodd");
+    }
+    ctx.strokeStyle = els.strokeColor.value;
+    ctx.stroke(path);
+
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setStatus("JPG 导出失败");
+        return;
+      }
+      downloadBlob(blob, "outline.jpg");
+      setStatus("已导出 JPG");
+    }, "image/jpeg", 0.95);
+  }
+
+  function resetAll() {
+    state.image = null;
+    state.paths = [];
+    state.width = 0;
+    state.height = 0;
+    els.fileInput.value = "";
+    els.previewSvg.style.display = "none";
+    els.previewSvg.innerHTML = "";
+    els.emptyState.style.display = "block";
+    enableExport(false);
+    setStatus("等待导入图片");
+  }
+
+  // Events
+  els.fileInput.addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) loadImageFile(file);
+  });
+
+  ["dragenter", "dragover"].forEach((type) => {
+    els.dropzone.addEventListener(type, (e) => {
+      e.preventDefault();
+      els.dropzone.classList.add("dragover");
+    });
+  });
+  ["dragleave", "drop"].forEach((type) => {
+    els.dropzone.addEventListener(type, (e) => {
+      e.preventDefault();
+      els.dropzone.classList.remove("dragover");
+    });
+  });
+  els.dropzone.addEventListener("drop", (e) => {
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) loadImageFile(file);
+  });
+
+  ["threshold", "simplify", "strokeWidth", "invert"].forEach((id) => {
+    els[id].addEventListener("input", () => {
+      updateLabels();
+      if (id === "strokeWidth") {
+        if (state.paths.length) renderPreview();
+        return;
+      }
+      scheduleProcess();
+    });
+  });
+
+  ["fillColor", "strokeColor", "fillEnabled"].forEach((id) => {
+    els[id].addEventListener("input", () => {
+      if (state.paths.length) renderPreview();
+    });
+  });
+
+  els.exportSvg.addEventListener("click", exportSvg);
+  els.exportJpg.addEventListener("click", exportJpg);
+  els.resetBtn.addEventListener("click", resetAll);
+
+  updateLabels();
+})();
+  </script>
+</body>
+</html>
